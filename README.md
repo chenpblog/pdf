@@ -128,13 +128,15 @@ npx terser assets/viewer.js \
 
 ### Nginx 配置
 
-# ^~ 前缀匹配，优先级高于正则，覆盖 /pdf/ 及所有子路径
+- ^~ 前缀匹配，优先级高于正则，覆盖 /pdf/ 及所有子路径
+
+```conf
 
 location ^~ /pdf/ {
-alias /path/to/pdf/;
-index viewer.html;
-add_header Cache-Control "no-cache";
-add_header Access-Control-Allow-Origin \*;
+    alias /path/to/pdf/;
+    index viewer.html;
+    add_header Cache-Control "no-cache";
+    add_header Access-Control-Allow-Origin \*;
 }
 
 ```
@@ -180,4 +182,7 @@ Level 4：友好提示 UI + 「在浏览器中打开」+「复制链接」
 ## 📄 License
 
 [MIT](LICENSE) © 2026
+
+```
+
 ```
