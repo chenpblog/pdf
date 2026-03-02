@@ -1,0 +1,442 @@
+/* ===================================================
+   PDF Viewer - viewer.css
+   移动优先设计，兼容微信 / iOS 12+ / Android WebView
+   =================================================== */
+
+/* ---------- CSS 变量 ---------- */
+:root {
+  --top-bar-h: 44px;
+  --bottom-bar-h: 56px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --bg: #f0f0f0;
+  --bar-bg: #ffffff;
+  --bar-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  --btn-color: #333333;
+  --btn-active: #0066cc;
+  --page-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --radius: 4px;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ---------- Reset ---------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font-family: var(--font);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* ---------- 顶部栏 ---------- */
+.top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--top-bar-h) + var(--safe-top));
+  padding-top: var(--safe-top);
+  padding-left: 12px;
+  padding-right: 12px;
+  background: var(--bar-bg);
+  box-shadow: var(--bar-shadow);
+}
+
+.file-name {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 8px;
+}
+
+.page-info {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #888;
+  white-space: nowrap;
+}
+
+/* ---------- PDF 内容区 ---------- */
+.pdf-container {
+  position: fixed;
+  top: calc(var(--top-bar-h) + var(--safe-top));
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  overflow-y: scroll;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0;
+  min-height: 100%;
+}
+
+/* ---------- 单页容器 ---------- */
+.pdf-page-wrap {
+  position: relative;
+  margin: 6px 0;
+  background: #fff;
+  box-shadow: var(--page-shadow);
+  border-radius: var(--radius);
+  overflow: hidden;
+  /* 占位高度由 JS 动态设置 */
+}
+
+.pdf-page-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 渲染中占位 */
+.page-placeholder {
+  width: 100%;
+  height: 100%;
+  background: #fafafa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.page-placeholder-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ccc;
+  animation: blink 1.2s infinite;
+}
+
+.page-placeholder-dot:nth-child(2) { animation-delay: 0.2s; }
+.page-placeholder-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes blink {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1); }
+}
+
+/* 单页错误 */
+.page-error {
+  width: 100%;
+  padding: 24px;
+  text-align: center;
+  color: #aaa;
+  font-size: 13px;
+}
+
+/* ---------- 底部工具栏 ---------- */
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: calc(var(--bottom-bar-h) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  background: var(--bar-bg);
+  box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.tool-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 1;
+  height: 100%;
+  border: none;
+  background: none;
+  color: var(--btn-color);
+  cursor: pointer;
+  padding: 6px 0;
+  transition: color 0.15s, background 0.15s;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tool-btn:active {
+  background: rgba(0, 102, 204, 0.08);
+  color: var(--btn-active);
+}
+
+.tool-btn svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+}
+
+.tool-btn span {
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.tool-btn--fit span {
+  font-size: 9px;
+}
+
+.tool-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* ---------- 加载遮罩 ---------- */
+.loading-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.loading-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid #ddd;
+  border-top-color: #0066cc;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-text {
+  font-size: 14px;
+  color: #888;
+}
+
+/* ---------- 错误遮罩 ---------- */
+.error-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #f5f5f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.error-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 320px;
+  width: 100%;
+  text-align: center;
+}
+
+.error-icon {
+  font-size: 48px;
+  line-height: 1;
+}
+
+.error-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #333;
+}
+
+.error-msg {
+  font-size: 14px;
+  color: #888;
+  line-height: 1.5;
+}
+
+.error-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  height: 44px;
+  border-radius: 8px;
+  border: none;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.btn:active { opacity: 0.7; }
+
+.btn-primary {
+  background: #0066cc;
+  color: #fff;
+}
+
+.btn-secondary {
+  background: #e8f0fb;
+  color: #0066cc;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: #aaa;
+  font-size: 14px;
+  height: 36px;
+}
+
+.error-tip {
+  font-size: 12px;
+  color: #bbb;
+  line-height: 1.6;
+}
+
+/* ---------- 微信引导蒙层 ---------- */
+.wechat-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 8px 16px 0;
+}
+
+.wechat-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.wechat-arrow {
+  width: 0;
+  height: 0;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-bottom: 14px solid #fff;
+  margin-right: 8px;
+}
+
+.wechat-text {
+  background: #fff;
+  color: #333;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 15px;
+  line-height: 1.7;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+}
+
+.wechat-close {
+  margin-top: 20px;
+  margin-right: auto;
+  margin-left: auto;
+  color: #fff;
+  font-size: 15px;
+  padding: 10px 32px;
+  border: 1px solid rgba(255,255,255,0.5);
+  border-radius: 24px;
+  cursor: pointer;
+}
+
+/* ---------- Toast 提示 ---------- */
+.toast {
+  position: fixed;
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom) + 16px);
+  left: 50%;
+  transform: translateX(-50%) translateY(10px);
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  font-size: 13px;
+  padding: 8px 18px;
+  border-radius: 20px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+  z-index: 400;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ---------- 兜底 iframe ---------- */
+.fallback-iframe {
+  position: fixed;
+  top: calc(var(--top-bar-h) + var(--safe-top));
+  bottom: calc(var(--bottom-bar-h) + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  width: 100%;
+  border: none;
+  background: #fff;
+  z-index: 50;
+}
+
+/* ---------- 横屏优化 ---------- */
+@media (orientation: landscape) {
+  :root {
+    --top-bar-h: 38px;
+    --bottom-bar-h: 48px;
+  }
+
+  .tool-btn span {
+    display: none;
+  }
+
+  .tool-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* ---------- 大屏（平板/PC）居中 ---------- */
+@media (min-width: 768px) {
+  .pdf-pages {
+    padding: 20px 0;
+  }
+
+  .pdf-page-wrap {
+    max-width: 860px;
+  }
+}
