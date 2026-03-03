@@ -747,9 +747,9 @@
       return;
     }
     if (isAndroidWebView) {
-      // Android App WebView：Blob 下载在 WebView 中静默失效，直接拉起系统浏览器下载
-      window.open(pdfUrl, '_blank');
-      showToast('正在拉起浏览器下载');
+      // Android App WebView：先尝试 Blob 下载（Android 7+ WebView 多数支持）
+      // 失败则降级到 location.href（更易被 shouldOverrideUrlLoading 拦截）
+      blobDownload();
       return;
     }
     // Android 原生浏览器 / PC：fetch → Blob → a[download]
@@ -779,7 +779,12 @@
               URL.revokeObjectURL(url);
             } catch (e) {}
           }, 10000);
-          showToast('下载已开始');
+          // Blob 已在内存中，点击即写盘，可直接告知存储位置
+          if (isAndroid) {
+            showToast('已保存至手机「下载」文件夹');
+          } else {
+            showToast('下载已开始');
+          }
         } catch (e) {
           // createObjectURL 失败（部分旧 WebView 不支持）
           blobDownloadFallback();
@@ -793,8 +798,48 @@
     xhr.send();
   }
 
+  // 复制文本到剪贴板，兼容旧版 WebView
+  // 成功/失败均通过回调通知（无异常抛出）
+  function copyToClipboard(text, onSuccess, onFail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onSuccess, function () {
+        execCommandCopy(text, onSuccess, onFail);
+      });
+    } else {
+      execCommandCopy(text, onSuccess, onFail);
+    }
+  }
+
+  function execCommandCopy(text, onSuccess, onFail) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok ? onSuccess() : onFail();
+    } catch (e) {
+      onFail();
+    }
+  }
+
   function blobDownloadFallback() {
     setDownloadLoading(false);
+    if (isAndroidWebView) {
+      // window.open 在 WebView 中默认被忽略，改用 location.href
+      // App 可在 shouldOverrideUrlLoading 拦截此跳转并发起系统下载
+      try { location.href = pdfUrl; } catch (e) { /* ignore */ }
+      // 同时自动复制链接，方便用户到浏览器粘贴
+      copyToClipboard(
+        pdfUrl,
+        function () { showToast('链接已复制，请在浏览器中粘贴打开以下载'); },
+        function () { showToast('下载失败，请手动复制链接在浏览器中打开'); },
+      );
+      return;
+    }
     window.open(pdfUrl, '_blank');
     showToast('正在新窗口中打开');
   }

@@ -168,8 +168,10 @@ var initialPage = parseInt(getQueryParam('page') || '0', 10); // 0 = 未指定
 │         Safari 长按可存储 / 分享                   │
 │    否 ↓                                          │
 │  是否 Android App WebView（UA 含 "; wv)" 或 inApp=true）│
-│    是 → window.open(pdfUrl, '_blank')             │
-│         拉起系统浏览器下载（需 App 处理 shouldOverrideUrlLoading）│
+│    是 → 先尝试 fetch → Blob → a[download]（Android 7+ 多数支持）│
+│         Blob 失败 → location.href = pdfUrl                │
+│         （App 可在 shouldOverrideUrlLoading 拦截并发 Intent）│
+│         仍失败 → Toast 提示复制链接在浏览器中打开           │
 │    否 ↓                                          │
 │  Android 原生浏览器 / PC                         │
 │    → fetch(pdfUrl) → Blob → <a download> 触发    │
@@ -520,7 +522,7 @@ window.webkit?.messageHandlers?.pdfViewer?.postMessage({ type: 'PDF_LOADED' });
 | -------------------------- | ----------- | ----------------- | -------------- |
 | Android 7+ 原生 WebView    | ✅          | ✅                | ✅ Blob        |
 | Android 5–6 旧 WebView     | ⚠️ 降级渲染 | ✅                | ✅ Blob        |
-| **Android App WebView**    | ✅          | ✅                | ⚠️ 拉起系统浏览器 |
+| **Android App WebView**    | ✅          | ✅                | ⚠️ Blob 优先，失败用 location.href |
 | Android X5（微信/QQ/钉钉） | ✅          | ✅                | ⚠️ 引导外部    |
 | iOS WKWebView（14+）       | ✅          | ✅                | ⚠️ 新窗口      |
 | iOS WKWebView（12–13）     | ✅          | ✅                | ⚠️ 新窗口      |
