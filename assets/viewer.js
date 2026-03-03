@@ -747,9 +747,9 @@
       return;
     }
     if (isAndroidWebView) {
-      // Android App WebView：先尝试 Blob 下载（Android 7+ WebView 多数支持）
-      // 失败则降级到 location.href（更易被 shouldOverrideUrlLoading 拦截）
-      blobDownload();
+      // Android App WebView：a[download]+Blob 不走系统 Download Manager，a.click() 不抛异常
+      // 但文件实际不落盘，直接走 location.href + 自动复制链接策略
+      blobDownloadFallback();
       return;
     }
     // Android 原生浏览器 / PC：fetch → Blob → a[download]
@@ -779,8 +779,8 @@
               URL.revokeObjectURL(url);
             } catch (e) {}
           }, 10000);
-          // Blob 已在内存中，点击即写盘，可直接告知存储位置
-          if (isAndroid) {
+          // Blob 走 a[download] 仅在原生浏览器可靠写盘，WebView 已在上层拦截不会到达这里
+          if (isAndroid && !isAndroidWebView) {
             showToast('已保存至手机「下载」文件夹');
           } else {
             showToast('下载已开始');
