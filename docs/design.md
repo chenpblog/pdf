@@ -37,42 +37,45 @@
 
 ### URL 参数说明
 
-| 参数           | 必填 | 说明                                                         |
-| -------------- | ---- | ------------------------------------------------------------ |
-| `url`          | ✅   | PDF 文件地址，需 `encodeURIComponent` 编码                   |
-| `filename`     | 可选 | 顶栏显示的文件名；有则必显示，同时作为下载文件名             |
-| `showFilename` | 可选 | `true` 时显示从 URL 提取的文件名（无 `filename` 参数时生效） |
+| 参数           | 必填 | 说明                                                                         |
+| -------------- | ---- | ---------------------------------------------------------------------------- |
+| `url`          | ✅   | PDF 文件地址，需 `encodeURIComponent` 编码                                   |
+| `filename`     | 可选 | 顶栏显示的文件名；有则必显示，同时作为下载文件名                             |
+| `showFilename` | 可选 | `true` 时显示从 URL 提取的文件名（无 `filename` 参数时生效）                 |
+| `page`         | 可选 | 打开后跳转到指定页码（正整数，超出范围自动忽略）；默认从第 1 页开始           |
+| `onlyPage`     | 可选 | 仅渲染并显示第 N 页，禁止滚动翻页（正整数，超出范围自动显示第 1 页）          |
 
 默认不显示文件名（顶栏只显示页码）。
 
 ### 示例
 
 ```
-# 默认：不显示文件名
-/pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2F10-mb.pdf
+# 默认：从第 1 页打开，不显示文件名
+/pdf?url=https%3A%2F%2Fexample.com%2Freport.pdf
 
-# 显示从 URL 提取的文件名（freakonomics.pdf）
-/pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2Ffreakonomics.pdf&showFilename=true
+# 从第 10 页打开
+/pdf?url=https%3A%2F%2Fexample.com%2Freport.pdf&page=10
 
-# 显示从 URL 提取的文件名（skills.pdf）
-/pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2Fskills.pdf&showFilename=true
+# 从第 5 页打开，并显示自定义文件名
+/pdf?url=https%3A%2F%2Fexample.com%2Freport.pdf&page=5&filename=2025%E5%B9%B4%E6%8A%A5.pdf
 
-# 显示自定义文件名（rotated.pdf → 旋转测试.pdf）
-/pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2Frotated.pdf&filename=%E6%97%8B%E8%BD%AC%E6%B5%8B%E8%AF%95.pdf
+# 显示从 URL 提取的文件名
+/pdf?url=https%3A%2F%2Fexample.com%2Freport.pdf&showFilename=true
 ```
 
 ### 解析逻辑（viewer.js）
 
 ```javascript
-var sp = new URLSearchParams(location.search);
-var pdfUrl = decodeURIComponent(sp.get('url') || '');
-var paramName = sp.get('filename') || ''; // 显式文件名
-var showName = sp.get('showFilename') === 'true'; // 是否显示提取的文件名
+var pdfUrl      = decodeURIComponent(getQueryParam('url') || '');
+var paramName   = getQueryParam('filename') || '';
+var showName    = getQueryParam('showFilename') === 'true';
+var initialPage = parseInt(getQueryParam('page') || '0', 10); // 0 = 未指定
 
-// 显示规则：
-// 1. filename 参数存在 → 显示 filename，作为下载文件名
-// 2. filename 不存在 + showFilename=true → 显示从 URL 提取的文件名
-// 3. 否则 → 隐藏文件名（默认）
+// page 处理规则：
+// - 加载完毕、占位 DOM 就绪后，直接设置 elContainer.scrollTop 跳到目标页
+// - IntersectionObserver 检测到目标页进入视口后自动触发渲染
+// - page <= 1 或非法值 → 忽略，从第 1 页显示
+// - page > totalPages → 忽略，从第 1 页显示
 ```
 
 ---
@@ -164,10 +167,38 @@ var showName = sp.get('showFilename') === 'true'; // 是否显示提取的文件
 │    是 → window.open(pdfUrl, '_blank')             │
 │         Safari 长按可存储 / 分享                   │
 │    否 ↓                                          │
-│  Android Chrome / PC                             │
+│  是否 Android App WebView（UA 含 "; wv)" 或 inApp=true）│
+│    是 → window.open(pdfUrl, '_blank')             │
+│         拉起系统浏览器下载（需 App 处理 shouldOverrideUrlLoading）│
+│    否 ↓                                          │
+│  Android 原生浏览器 / PC                         │
 │    → fetch(pdfUrl) → Blob → <a download> 触发    │
-│    → 失败兜底 → window.open(pdfUrl, '_blank')    │
+│    → 失败小底 → window.open(pdfUrl, '_blank')    │
 └──────────────────────────────────────────────────┘
+```
+
+**Android WebView 检测规则：**
+
+1. UA 含 `; wv)` （Chrome 43+ 以上的 Android WebView 自动添加）
+2. App 传入 URL 参数 `?inApp=true` （显式标记，再次作为小底）
+
+**App 端需配合：**
+
+```java
+// Android 原生 WebView 需处理 _blank 链接，否则 window.open 不会跳转
+webView.setWebViewClient(new WebViewClient() {
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        String url = request.getUrl().toString();
+        if (url.endsWith(".pdf") || url.contains("/pdf")) {
+            // 拉起系统浏览器
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            startActivity(intent);
+            return true;
+        }
+        return false;
+    }
+});
 ```
 
 **微信平台细化：**
@@ -489,6 +520,7 @@ window.webkit?.messageHandlers?.pdfViewer?.postMessage({ type: 'PDF_LOADED' });
 | -------------------------- | ----------- | ----------------- | -------------- |
 | Android 7+ 原生 WebView    | ✅          | ✅                | ✅ Blob        |
 | Android 5–6 旧 WebView     | ⚠️ 降级渲染 | ✅                | ✅ Blob        |
+| **Android App WebView**    | ✅          | ✅                | ⚠️ 拉起系统浏览器 |
 | Android X5（微信/QQ/钉钉） | ✅          | ✅                | ⚠️ 引导外部    |
 | iOS WKWebView（14+）       | ✅          | ✅                | ⚠️ 新窗口      |
 | iOS WKWebView（12–13）     | ✅          | ✅                | ⚠️ 新窗口      |

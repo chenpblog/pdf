@@ -21,10 +21,14 @@
      2. 平台检测
   ═══════════════════════════════════════════════════ */
   var UA = navigator.userAgent || '';
-  var isWechat = /MicroMessenger/i.test(UA);
-  var isIOS = /iPad|iPhone|iPod/i.test(UA) && !window.MSStream;
-  var isAndroid = /Android/i.test(UA);
+  var isWechat    = /MicroMessenger/i.test(UA);
+  var isIOS       = /iPad|iPhone|iPod/i.test(UA) && !window.MSStream;
+  var isAndroid   = /Android/i.test(UA);
   var isWechatIOS = isWechat && isIOS;
+  // Android WebView 检测：UA 含 "; wv)" 标记（Chrome 43+ WebView 默认添加）
+  // 或 App 主动传入 ?inApp=true 参数标记，两者任意满足即视为 WebView
+  var isAndroidWebView = isAndroid && !isWechat &&
+    (/; wv\)/.test(UA) || new URLSearchParams(location.search).get('inApp') === 'true');
 
   /* ═══════════════════════════════════════════════════
      3. DOM 引用
@@ -70,7 +74,9 @@
   var loadTimeout = null;
   var firstPageRendered = false; // 首页 canvas 是否已成功渲染
   var fallbackLevel = 0; // 0=未触发, 1=主方案, 2=在线预览, 3=embed, 4=最终UI
-  var observer = null;
+  var observer    = null;
+  var initialPage = 0;  // ?page=N 指定初始页，0 表示未指定（从第 1 页开始）
+  var onlyPage    = 0;  // ?onlyPage=N 仅展示单一页，禁止翻页，0 表示未启用
 
   /* ═══════════════════════════════════════════════════
      5. URL 解析
@@ -110,7 +116,11 @@
       //   默认：不显示文件名
       var raw = getQueryParam('url') || '';
       var paramName = getQueryParam('filename') || ''; // 显式文件名参数
-      var showName = getQueryParam('showFilename') === 'true'; // 是否展示提取的文件名
+      var showName  = getQueryParam('showFilename') === 'true'; // 是否展示提取的文件名
+      var pageParam  = parseInt(getQueryParam('page') || '0', 10);
+      initialPage     = pageParam > 0 ? pageParam : 0;
+      var onlyParam   = parseInt(getQueryParam('onlyPage') || '0', 10);
+      onlyPage        = onlyParam > 0 ? onlyParam : 0; // 合法正整数才生效
 
       pdfUrl = raw ? decodeURIComponent(raw) : '';
 
@@ -216,12 +226,23 @@
         pdfDoc = pdf;
         totalPages = pdf.numPages;
         hideLoading();
-        elPageInfo.textContent = '1 / ' + totalPages;
+        // onlyPage 模式下页码显示固定为 "1 / 1"
+        elPageInfo.textContent = onlyPage > 0 && onlyPage <= totalPages
+          ? '1 / 1'
+          : '1 / ' + totalPages;
         // 必须等占位 DOM 创建完毕后再挂载 IntersectionObserver
         // 注意：将 renderAllPagePlaceholders 的 Promise 返回值纳入同一链，
         // 确保内部异常能被外层 catch 捕获，不会静默吞掉
         return renderAllPagePlaceholders().then(function () {
           setupIntersectionObserver();
+          // onlyPage 模式：容器禁止滚动
+          if (onlyPage > 0 && onlyPage <= totalPages) {
+            elContainer.style.overflowY = 'hidden';
+          }
+          // 跳转到指定页（占位 DOM 已就绪，滚动后 Observer 会自动触发渲染）
+          if (initialPage > 1 && initialPage <= totalPages) {
+            scrollToPage(initialPage);
+          }
         });
       })
       .catch(function (err) {
@@ -307,7 +328,16 @@
       var ph = Math.floor(vp.height * fitScale);
       var pw = getContainerWidth();
 
-      for (var i = 1; i <= totalPages; i++) {
+      // onlyPage 模式：只创建指定页的占位 div，稀疏数组其他位置为空洞
+      // forEach/Observer 天然跳过空洞，无需修改其他逻辑
+      var startI = 1, endI = totalPages;
+      if (onlyPage > 0 && onlyPage <= totalPages) {
+        startI = onlyPage;
+        endI   = onlyPage;
+        pageWraps = new Array(totalPages); // 预分配稀疏数组
+      }
+
+      for (var i = startI; i <= endI; i++) {
         var wrap = document.createElement('div');
         wrap.className = 'pdf-page-wrap';
         wrap.style.width = pw + 'px';
@@ -324,13 +354,33 @@
         wrap.appendChild(ph_el);
 
         elPages.appendChild(wrap);
-        pageWraps.push({ el: wrap, canvas: null, rendered: false, placeholderH: ph });
+        if (onlyPage > 0) {
+          pageWraps[i - 1] = { el: wrap, canvas: null, rendered: false, placeholderH: ph };
+        } else {
+          pageWraps.push({ el: wrap, canvas: null, rendered: false, placeholderH: ph });
+        }
       }
     });
   }
 
   function getContainerWidth() {
     return elContainer.clientWidth || window.innerWidth;
+  }
+
+  /**
+   * 滚动到指定页。
+   * elContainer 是 overflow-y:scroll 的固定容器，elPages 是其直属子节点。
+   * offsetTop 是相对于 offsetParent 的偏移，直接设置 scrollTop 即可。
+   */
+  function scrollToPage(pageNum) {
+    var pw = pageWraps[pageNum - 1];
+    if (!pw) return;
+    // 减去 pdfPages 的 padding-top（12px）使目标页顶部贴齐容器顶
+    var targetTop = (pw.el.offsetTop || 0) - 12;
+    elContainer.scrollTop = targetTop > 0 ? targetTop : 0;
+    // 同步更新页码显示
+    currentPage = pageNum;
+    elPageInfo.textContent = pageNum + ' / ' + totalPages;
   }
 
   function getCurrentScale() {
@@ -363,7 +413,8 @@
             // 更新页码显示
             if (entry.intersectionRatio > 0.5) {
               currentPage = pageNum;
-              elPageInfo.textContent = pageNum + ' / ' + totalPages;
+              // onlyPage 模式页码固定为 "1 / 1"
+              elPageInfo.textContent = onlyPage > 0 ? '1 / 1' : pageNum + ' / ' + totalPages;
               destroyFarPages(pageNum);
             }
           }
@@ -590,10 +641,16 @@
 
   /* ═══════════════════════════════════════════════════
      13. 双指捏合缩放手势
+     策略：捏合过程中仅做 CSS transform（GPU 加速，零重渲染）；
+           手指松开后才触发一次 applyZoom 真正重渲染，避免卡顿。
   ═══════════════════════════════════════════════════ */
-  var pinchStartDist = 0;
-  var pinchBaseZoom = 1.0;
-  var pinchActive = false;
+  var pinchStartDist    = 0;
+  var pinchBaseZoom     = 1.0;
+  var pinchActive       = false;
+  var pinchLiveRatio    = 1.0; // 捏合过程中的实时比例
+  var pinchRafId        = null; // requestAnimationFrame id
+  var pinchOriginX      = 0;   // 捏合中点相对 elPages 的 X
+  var pinchOriginY      = 0;   // 捏合中点相对 elPages 的 Y
 
   function getDistance(touches) {
     var dx = touches[0].clientX - touches[1].clientX;
@@ -605,9 +662,20 @@
     'touchstart',
     function (e) {
       if (e.touches.length === 2) {
-        pinchActive = true;
+        pinchActive    = true;
+        pinchLiveRatio = 1.0;
         pinchStartDist = getDistance(e.touches);
-        pinchBaseZoom = getCurrentScale();
+        pinchBaseZoom  = getCurrentScale();
+
+        // 计算捏合中点，换算为相对 elPages 的坐标作为 transform-origin
+        var midX   = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        var midY   = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        var rect   = elPages.getBoundingClientRect();
+        pinchOriginX = ((midX - rect.left) / rect.width  * 100).toFixed(2);
+        pinchOriginY = ((midY - rect.top)  / rect.height * 100).toFixed(2);
+
+        elPages.style.transformOrigin = pinchOriginX + '% ' + pinchOriginY + '%';
+        elPages.style.willChange      = 'transform';
         e.preventDefault();
       }
     },
@@ -619,22 +687,50 @@
     function (e) {
       if (!pinchActive || e.touches.length !== 2) return;
       e.preventDefault();
+
       var dist = getDistance(e.touches);
-      var ratio = dist / pinchStartDist;
-      var target = pinchBaseZoom * ratio;
-      // 找最近档位
-      var idx = closestZoomIndex(target);
-      if (idx !== zoomIndex) {
-        zoomIndex = idx;
-        applyZoom();
-      }
+      pinchLiveRatio = dist / pinchStartDist;
+
+      // 限制在最小/最大档位范围内
+      var minRatio = ZOOM_LEVELS[0]                    / pinchBaseZoom;
+      var maxRatio = ZOOM_LEVELS[ZOOM_LEVELS.length - 1] / pinchBaseZoom;
+      var clamped  = Math.max(minRatio, Math.min(maxRatio, pinchLiveRatio));
+
+      // 用 rAF 驱动，每帧最多更新一次，避免同步阻塞
+      if (pinchRafId) return;
+      pinchRafId = requestAnimationFrame(function () {
+        pinchRafId = null;
+        elPages.style.transform = 'scale(' + clamped + ')';
+      });
     },
     { passive: false },
   );
 
-  elContainer.addEventListener('touchend', function () {
+  function onPinchEnd() {
+    if (!pinchActive) return;
     pinchActive = false;
-  });
+
+    if (pinchRafId) {
+      cancelAnimationFrame(pinchRafId);
+      pinchRafId = null;
+    }
+
+    // 清除视觉缩放占位（applyZoom 会重新布局）
+    elPages.style.transform       = '';
+    elPages.style.transformOrigin = '';
+    elPages.style.willChange      = '';
+
+    // 取最近档位，触发一次真正的重渲染
+    var target  = pinchBaseZoom * pinchLiveRatio;
+    var idx     = closestZoomIndex(target);
+    if (idx !== zoomIndex) {
+      zoomIndex = idx;
+    }
+    applyZoom();
+  }
+
+  elContainer.addEventListener('touchend',    onPinchEnd);
+  elContainer.addEventListener('touchcancel', onPinchEnd);
 
   /* ═══════════════════════════════════════════════════
      14. 下载
@@ -650,7 +746,13 @@
       window.open(pdfUrl, '_blank');
       return;
     }
-    // Android / PC：fetch → Blob → a[download]
+    if (isAndroidWebView) {
+      // Android App WebView：Blob 下载在 WebView 中静默失效，直接拉起系统浏览器下载
+      window.open(pdfUrl, '_blank');
+      showToast('正在拉起浏览器下载');
+      return;
+    }
+    // Android 原生浏览器 / PC：fetch → Blob → a[download]
     blobDownload();
   }
 

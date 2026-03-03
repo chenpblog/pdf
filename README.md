@@ -55,7 +55,7 @@ python3 -m http.server 8080
 ### 在线预览示例
 
 ```
-# 默认（不显示文件名）
+# 默认（不显示文件名，从第 1 页打开）
 /pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2F10-mb.pdf
 
 # 显示从 URL 提取的文件名
@@ -63,17 +63,25 @@ python3 -m http.server 8080
 
 # 显示自定义文件名
 /pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2Frotated.pdf&filename=%E6%97%8B%E8%BD%AC%E6%B5%8B%E8%AF%95.pdf
+
+# 从第 10 页打开
+/pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2Freport.pdf&page=10
+
+# 仅展示第 3 页（禁止翻页）
+/pdf/?url=https%3A%2F%2Fm.deep-tek.com%2Falist%2Fd%2Ffiles%2Fpdf%2Freport.pdf&onlyPage=3
 ```
 
 ---
 
 ## 🔗 URL 参数
 
-| 参数           | 必填 | 说明                                                |
-| -------------- | ---- | --------------------------------------------------- |
-| `url`          | ✅   | PDF 文件地址，需 `encodeURIComponent` 编码          |
-| `filename`     | 可选 | 顶栏显示的自定义文件名，同时作为下载文件名          |
-| `showFilename` | 可选 | `true` 时显示从 URL 提取的文件名（`filename` 优先） |
+| 参数           | 必填 | 说明                                                                                      |
+| -------------- | ---- | ----------------------------------------------------------------------------------------- |
+| `url`          | ✅   | PDF 文件地址，需 `encodeURIComponent` 编码                                                |
+| `filename`     | 可选 | 顶栏显示的自定义文件名，同时作为下载文件名                                                |
+| `showFilename` | 可选 | `true` 时显示从 URL 提取的文件名（`filename` 优先）                                       |
+| `page`         | 可选 | 打开后跳转到指定页码（正整数）；超出范围自动忽略，默认从第 1 页开始                       |
+| `onlyPage`     | 可选 | 仅渲染并显示第 N 页，禁止滚动翻页（正整数）；超出范围自动显示第 1 页                     |
 
 默认不显示文件名（顶栏仅显示页码）。
 
